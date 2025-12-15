@@ -67,8 +67,9 @@ MCP (Model Context Protocol) server enabling AI assistants to manage personal pr
                           │ HTTPS
                           ▼
 ┌─────────────────────────────────────────────────────────┐
-│                    Notion API v1                         │
+│              Notion API v1 / v2025-09-03                 │
 │  (3 req/s rate limit, cursor pagination)                │
+│  Supports data_source_id for multi-source databases     │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -209,3 +210,39 @@ NOTION_PLANS_DB_ID=xxx
 - Input validation via Pydantic (injection prevention)
 - No user data stored locally except preferences
 - Rate limiting prevents API abuse
+
+---
+
+## Notion API v2025-09-03 Support
+
+### Breaking Changes in v2025-09-03
+
+| Before | After |
+|--------|-------|
+| `database_id` | `data_source_id` |
+| `/v1/databases/{id}/query` | `/v1/data_sources/{id}/query` |
+| Relation: `{"relation": [...]}` | Relation: `{"relation": [...], "data_source_id": "..."}` |
+
+### Implementation Strategy
+
+1. **Auto-Discovery**: On connect, fetches `data_source_id` for each database
+2. **Caching**: Maps `database_id → data_source_id` for efficient lookups
+3. **Fallback**: Uses `database_id` if `data_source_id` not available
+
+### Key Methods
+
+```python
+# Get data_source_id (with fallback)
+notion.get_data_source_id(database_id)
+
+# Query database (uses data_source internally)
+await notion.query_database(database_id, filter_obj, sorts)
+
+# Build relation with data_source_id
+notion.build_relation_property(page_ids, target_db_id)
+```
+
+### SDK Requirements
+
+- Current: `notion-client>=2.0.0`
+- Full support: `notion-client>=5.0.0` (when `data_sources` namespace available)

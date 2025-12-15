@@ -17,6 +17,7 @@ A Model Context Protocol (MCP) server for personal productivity management via N
 - Python 3.11+
 - Notion API key (integration token)
 - Notion databases for Tasks, Projects, Goals, Notes
+- Supports Notion API v2025-09-03 (data source API)
 
 ## Installation
 
@@ -43,6 +44,15 @@ NOTION_NOTES_DB_ID=xxx
 DEBUG=false
 CHARACTER_LIMIT=25000
 ```
+
+### Notion API v2025-09-03
+
+This server implements Notion API v2025-09-03 with multi-source database support:
+
+- **Auto-discovery**: Fetches `data_source_id` for each database on startup
+- **Query**: Uses `/v1/data_sources` endpoint when SDK supports it
+- **Create/Update**: Uses `data_source_id` in parent and relation properties
+- **Fallback**: Gracefully falls back to `database_id` if discovery fails
 
 ## Usage
 

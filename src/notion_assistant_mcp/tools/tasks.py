@@ -141,6 +141,16 @@ def register_task_tools(mcp: FastMCP, notion: NotionService) -> None:
         task = _parse_task(result)
         return f"Updated task: **{task.name}** [{task.status}]"
 
+    @mcp.tool()
+    async def notion_delete_task(task_id: str) -> str:
+        """Delete a task by ID.
+
+        Args:
+            task_id: Task ID to delete (required)
+        """
+        await notion.delete_page(task_id)
+        return f"Deleted task: `{task_id}`"
+
 
 def _build_task_filter(inp: QueryTasksInput) -> dict[str, Any] | None:
     """Build Notion filter object from input."""

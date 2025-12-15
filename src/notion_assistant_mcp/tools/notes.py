@@ -98,6 +98,16 @@ def register_note_tools(mcp: FastMCP, notion: NotionService) -> None:
 
         return output
 
+    @mcp.tool()
+    async def notion_delete_note(note_id: str) -> str:
+        """Delete a note by ID.
+
+        Args:
+            note_id: Note ID to delete (required)
+        """
+        await notion.delete_page(note_id)
+        return f"Deleted note: `{note_id}`"
+
 
 def _build_note_properties(inp: CreateNoteInput) -> dict[str, Any]:
     """Build Notion properties for note creation."""

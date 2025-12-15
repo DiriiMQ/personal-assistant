@@ -93,11 +93,11 @@ def register_planning_tools(mcp: FastMCP, notion: NotionService) -> None:
                 {"property": "Status", "select": {"equals": "Done"}},
                 {
                     "timestamp": "last_edited_time",
-                    "date": {"on_or_after": start.isoformat()},
+                    "last_edited_time": {"on_or_after": start.isoformat()},
                 },
                 {
                     "timestamp": "last_edited_time",
-                    "date": {"on_or_before": end.isoformat()},
+                    "last_edited_time": {"on_or_before": end.isoformat()},
                 },
             ]
         }
@@ -146,7 +146,7 @@ def register_planning_tools(mcp: FastMCP, notion: NotionService) -> None:
                     {"property": "Status", "select": {"equals": "Active"}},
                     {
                         "timestamp": "last_edited_time",
-                        "date": {"before": (today - timedelta(days=14)).isoformat()},
+                        "last_edited_time": {"before": (today - timedelta(days=14)).isoformat()},
                     },
                 ]
             }
@@ -209,12 +209,13 @@ def register_planning_tools(mcp: FastMCP, notion: NotionService) -> None:
 def _parse_task_light(page: dict[str, Any]) -> dict[str, Any]:
     """Lightweight task parse for planning."""
     props = page.get("properties", {})
+    due_date = props.get("Due", {}).get("date")
     return {
         "id": page["id"],
         "name": _extract_title(page),
         "status": props.get("Status", {}).get("select", {}).get("name", ""),
         "priority": props.get("Priority", {}).get("select", {}).get("name", "Medium"),
-        "due": props.get("Due", {}).get("date", {}).get("start"),
+        "due": due_date.get("start") if due_date else None,
     }
 
 
