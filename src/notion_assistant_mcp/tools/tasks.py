@@ -11,6 +11,11 @@ from ..models.inputs import CreateTaskInput, QueryTasksInput, UpdateTaskInput
 from ..models.notion_types import Task
 from ..services.notion_client import NotionService
 from ..utils.formatters import format_tasks
+from ..utils.notion_property_helpers import (
+    get_title, get_select, get_relation_id, get_date,
+    build_title, build_select, build_relation, build_date,
+    combine_filters, format_pagination_footer,
+)
 
 
 def register_task_tools(mcp: FastMCP, notion: NotionService) -> None:
@@ -64,11 +69,7 @@ def register_task_tools(mcp: FastMCP, notion: NotionService) -> None:
 
         tasks = [_parse_task(page) for page in response.get("results", [])]
         output = format_tasks(tasks, inp.format)
-
-        if response.get("has_more"):
-            next_cursor = response.get("next_cursor", "")
-            output += f"\n\n_More results available. cursor: `{next_cursor}`_"
-
+        output += format_pagination_footer(response, verbose=True)
         return output
 
     @mcp.tool()
@@ -173,24 +174,20 @@ def _build_task_filter(inp: QueryTasksInput) -> dict[str, Any] | None:
             {"property": "Project", "relation": {"contains": inp.project_id}}
         )
 
-    if not conditions:
-        return None
-    if len(conditions) == 1:
-        return conditions[0]
-    return {"and": conditions}
+    return combine_filters(conditions)
 
 
 def _build_task_properties(inp: CreateTaskInput) -> dict[str, Any]:
     """Build Notion properties for task creation."""
     props: dict[str, Any] = {
-        "Name": {"title": [{"text": {"content": inp.name}}]},
-        "Status": {"select": {"name": inp.status}},
-        "Priority": {"select": {"name": inp.priority}},
+        "Name": build_title(inp.name),
+        "Status": build_select(inp.status),
+        "Priority": build_select(inp.priority),
     }
     if inp.due_date:
-        props["Due"] = {"date": {"start": inp.due_date.isoformat()}}
+        props["Due"] = build_date(inp.due_date)
     if inp.project_id:
-        props["Project"] = {"relation": [{"id": inp.project_id}]}
+        props["Project"] = build_relation(inp.project_id)
     return props
 
 
@@ -198,42 +195,27 @@ def _build_update_properties(inp: UpdateTaskInput) -> dict[str, Any]:
     """Build Notion properties for task update."""
     props: dict[str, Any] = {}
     if inp.name:
-        props["Name"] = {"title": [{"text": {"content": inp.name}}]}
+        props["Name"] = build_title(inp.name)
     if inp.status:
-        props["Status"] = {"select": {"name": inp.status}}
+        props["Status"] = build_select(inp.status)
     if inp.priority:
-        props["Priority"] = {"select": {"name": inp.priority}}
+        props["Priority"] = build_select(inp.priority)
     if inp.due_date:
-        props["Due"] = {"date": {"start": inp.due_date.isoformat()}}
+        props["Due"] = build_date(inp.due_date)
     if inp.project_id:
-        props["Project"] = {"relation": [{"id": inp.project_id}]}
+        props["Project"] = build_relation(inp.project_id)
     return props
 
 
 def _parse_task(page: dict[str, Any]) -> Task:
     """Parse Notion page to Task model."""
     props = page.get("properties", {})
-
-    title_prop = props.get("Name", {}).get("title", [])
-    name = title_prop[0].get("plain_text", "") if title_prop else "Untitled"
-
-    status = props.get("Status", {}).get("select", {}).get("name", "Not Started")
-    priority = props.get("Priority", {}).get("select", {}).get("name", "Medium")
-
-    due_obj = props.get("Due", {}).get("date")
-    due_date = (
-        date.fromisoformat(due_obj["start"]) if due_obj and due_obj.get("start") else None
-    )
-
-    project_rel = props.get("Project", {}).get("relation", [])
-    project_id = project_rel[0].get("id") if project_rel else None
-
     return Task(
         id=page["id"],
-        name=name,
-        status=status,
-        priority=priority,
-        due_date=due_date,
-        project_id=project_id,
+        name=get_title(props),
+        status=get_select(props, "Status", "Not Started"),
+        priority=get_select(props, "Priority", "Medium"),
+        due_date=get_date(props, "Due"),
+        project_id=get_relation_id(props, "Project"),
         url=page.get("url", ""),
     )

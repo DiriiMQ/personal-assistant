@@ -10,6 +10,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 
 from ..models.inputs import DailyPlanInput, DetectIssuesInput, WeeklyReviewInput
 from ..services.notion_client import NotionService
+from ..utils.notion_property_helpers import get_title, get_select, get_date_str
 
 
 def register_planning_tools(mcp: FastMCP, notion: NotionService) -> None:
@@ -209,20 +210,18 @@ def register_planning_tools(mcp: FastMCP, notion: NotionService) -> None:
 def _parse_task_light(page: dict[str, Any]) -> dict[str, Any]:
     """Lightweight task parse for planning."""
     props = page.get("properties", {})
-    due_date = props.get("Due", {}).get("date")
     return {
         "id": page["id"],
-        "name": _extract_title(page),
-        "status": props.get("Status", {}).get("select", {}).get("name", ""),
-        "priority": props.get("Priority", {}).get("select", {}).get("name", "Medium"),
-        "due": due_date.get("start") if due_date else None,
+        "name": get_title(props),
+        "status": get_select(props, "Status"),
+        "priority": get_select(props, "Priority", "Medium"),
+        "due": get_date_str(props, "Due"),
     }
 
 
 def _extract_title(page: dict[str, Any]) -> str:
     """Extract title from page."""
-    title_prop = page.get("properties", {}).get("Name", {}).get("title", [])
-    return title_prop[0].get("plain_text", "Untitled") if title_prop else "Untitled"
+    return get_title(page.get("properties", {}))
 
 
 def _format_daily_plan_md(plan_date: date, tasks: list[dict[str, Any]]) -> str:

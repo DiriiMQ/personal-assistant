@@ -10,6 +10,11 @@ from ..models.inputs import CreateNoteInput, QueryNotesInput
 from ..models.notion_types import Note
 from ..services.notion_client import NotionService
 from ..utils.formatters import format_notes
+from ..utils.notion_property_helpers import (
+    get_title, get_select, get_relation_id, get_multi_select,
+    build_title, build_select, build_relation, build_multi_select,
+    combine_filters, format_pagination_footer,
+)
 
 
 def register_note_tools(mcp: FastMCP, notion: NotionService) -> None:
@@ -92,10 +97,7 @@ def register_note_tools(mcp: FastMCP, notion: NotionService) -> None:
 
         notes = [_parse_note(page) for page in response.get("results", [])]
         output = format_notes(notes, inp.format)
-
-        if response.get("has_more"):
-            output += f"\n\n_cursor: `{response.get('next_cursor')}`_"
-
+        output += format_pagination_footer(response)
         return output
 
     @mcp.tool()
@@ -112,13 +114,13 @@ def register_note_tools(mcp: FastMCP, notion: NotionService) -> None:
 def _build_note_properties(inp: CreateNoteInput) -> dict[str, Any]:
     """Build Notion properties for note creation."""
     props: dict[str, Any] = {
-        "Name": {"title": [{"text": {"content": inp.title}}]},
-        "Type": {"select": {"name": inp.note_type}},
+        "Name": build_title(inp.title),
+        "Type": build_select(inp.note_type),
     }
     if inp.tags:
-        props["Tags"] = {"multi_select": [{"name": t} for t in inp.tags]}
+        props["Tags"] = build_multi_select(inp.tags)
     if inp.project_id:
-        props["Project"] = {"relation": [{"id": inp.project_id}]}
+        props["Project"] = build_relation(inp.project_id)
     return props
 
 
@@ -155,32 +157,17 @@ def _build_note_filter(inp: QueryNotesInput) -> dict[str, Any] | None:
         else:
             conditions.append({"or": tag_conditions})
 
-    if not conditions:
-        return None
-    if len(conditions) == 1:
-        return conditions[0]
-    return {"and": conditions}
+    return combine_filters(conditions)
 
 
 def _parse_note(page: dict[str, Any]) -> Note:
     """Parse Notion page to Note model."""
     props = page.get("properties", {})
-
-    title_prop = props.get("Name", {}).get("title", [])
-    title = title_prop[0].get("plain_text", "") if title_prop else "Untitled"
-
-    note_type = props.get("Type", {}).get("select", {}).get("name", "Reference")
-    tags_prop = props.get("Tags", {}).get("multi_select", [])
-    tags = [t.get("name", "") for t in tags_prop if t.get("name")]
-
-    project_rel = props.get("Project", {}).get("relation", [])
-    project_id = project_rel[0].get("id") if project_rel else None
-
     return Note(
         id=page["id"],
-        title=title,
-        note_type=note_type,
-        tags=tags,
-        project_id=project_id,
+        title=get_title(props),
+        note_type=get_select(props, "Type", "Reference"),
+        tags=get_multi_select(props, "Tags"),
+        project_id=get_relation_id(props, "Project"),
         url=page.get("url", ""),
     )

@@ -10,6 +10,10 @@ from ..models.inputs import QueryProjectsInput
 from ..models.notion_types import Project
 from ..services.notion_client import NotionService
 from ..utils.formatters import format_projects
+from ..utils.notion_property_helpers import (
+    get_title, get_select, get_rich_text, get_relation_id, get_number,
+    format_pagination_footer,
+)
 
 
 def register_project_tools(mcp: FastMCP, notion: NotionService) -> None:
@@ -49,36 +53,19 @@ def register_project_tools(mcp: FastMCP, notion: NotionService) -> None:
 
         projects = [_parse_project(page) for page in response.get("results", [])]
         output = format_projects(projects, inp.format)
-
-        if response.get("has_more"):
-            output += f"\n\n_cursor: `{response.get('next_cursor')}`_"
-
+        output += format_pagination_footer(response)
         return output
 
 
 def _parse_project(page: dict[str, Any]) -> Project:
     """Parse Notion page to Project model."""
     props = page.get("properties", {})
-
-    title_prop = props.get("Name", {}).get("title", [])
-    name = title_prop[0].get("plain_text", "") if title_prop else "Untitled"
-
-    status = props.get("Status", {}).get("select", {}).get("name", "Planning")
-    desc_prop = props.get("Description", {}).get("rich_text", [])
-    description = desc_prop[0].get("plain_text", "") if desc_prop else ""
-
-    task_rollup = props.get("Task Count", {}).get("rollup", {})
-    task_count = task_rollup.get("number", 0) or 0
-
-    goal_rel = props.get("Goal", {}).get("relation", [])
-    goal_id = goal_rel[0].get("id") if goal_rel else None
-
     return Project(
         id=page["id"],
-        name=name,
-        status=status,
-        description=description,
-        goal_id=goal_id,
-        task_count=int(task_count),
+        name=get_title(props),
+        status=get_select(props, "Status", "Planning"),
+        description=get_rich_text(props, "Description"),
+        goal_id=get_relation_id(props, "Goal"),
+        task_count=int(get_number(props, "Task Count")),
         url=page.get("url", ""),
     )
